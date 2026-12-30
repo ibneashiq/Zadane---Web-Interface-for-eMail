@@ -1,0 +1,178 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  escapeHtml,
+  formatBytes,
+  getFileFingerprint,
+  parseRecipientEmails,
+  safeUrl,
+  sanitizeFilename,
+} from "../format";
+import { assessmentSubmissionSchema } from "../schema";
+import { buildReportEmailHtml, buildReportEmailText } from "../email";
+import type { ReportManifest } from "@/types/assessment";
+
+describe("format utilities", () => {
+  it("formats byte sizes readably", () => {
+    assert.equal(formatBytes(0), "0 B");
+    assert.equal(formatBytes(512), "512 B");
+    assert.equal(formatBytes(1024), "1.0 KB");
+    assert.equal(formatBytes(15 * 1024 * 1024), "15 MB");
+  });
+
+  it("sanitizes unsafe filenames while keeping extension", () => {
+    assert.equal(sanitizeFilename("My Site Photo (1).JPG"), "my-site-photo-1.jpg");
+    assert.equal(sanitizeFilename("../../../evil.png"), "evil.png");
+  });
+
+  it("escapes HTML special characters", () => {
+    assert.equal(
+      escapeHtml(`<script>alert("xss" & 'bad')</script>`),
+      "&lt;script&gt;alert(&quot;xss&quot; &amp; &#39;bad&#39;)&lt;/script&gt;",
+    );
+  });
+
+  it("parses comma/semicolon-separated recipient emails", () => {
+    assert.deepEqual(parseRecipientEmails("a@example.com, b@example.com; c@example.com"), [
+      "a@example.com",
+      "b@example.com",
+      "c@example.com",
+    ]);
+  });
+
+  it("rejects javascript: URLs in safeUrl", () => {
+    assert.equal(safeUrl("javascript:alert(1)"), "#");
+    assert.equal(safeUrl("https://cdn.example.com/a.jpg"), "https://cdn.example.com/a.jpg");
+  });
+
+  it("generates stable duplicate fingerprints", () => {
+    const fp = getFileFingerprint({ name: "photo.jpg", size: 1234, lastModified: 999 });
+    assert.equal(fp, "photo.jpg-1234-999");
+  });
+});
+
+describe("assessmentSubmissionSchema", () => {
+  const baseFields = {
+    client: "Acme Property Management",
+    address: "10 High Street, London SW1A 1AA",
+    propertyType: "Commercial",
+    overallRiskRating: "High",
+    layout: "Three-storey office building with two stairwells.",
+    present: "Fire alarms, extinguishers on each floor, emergency lighting.",
+    notPresentOrNeedsFixing: "Rear fire door closer is loose and needs replacement.",
+    notes: "Follow-up visit requested in 14 days.",
+    recipientEmail: "inspector@example.com",
+  };
+
+  it("accepts 0 images", () => {
+    const parsed = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      images: [],
+    });
+    assert.equal(parsed.success, true);
+  });
+
+  it("accepts 100+ images with no artificial cap", () => {
+    const images = Array.from({ length: 120 }, (_, i) => ({
+      id: `img-${i}`,
+      key: `assessments/2026-12-30/photo-${i}.jpg`,
+      url: `https://pub-demo.r2.dev/assessments/2026-12-30/photo-${i}.jpg`,
+      filename: `photo-${i}.jpg`,
+      contentType: "image/jpeg",
+      size: 350_000,
+    }));
+
+    const parsed = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      images,
+    });
+    assert.equal(parsed.success, true);
+    if (parsed.success) {
+      assert.equal(parsed.data.images.length, 120);
+    }
+  });
+
+  it("rejects invalid storage keys outside assessments/ prefix", () => {
+    const parsed = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      images: [
+        {
+          id: "bad-1",
+          key: "secrets/../passwords.jpg",
+          url: "https://pub-demo.r2.dev/secrets/passwords.jpg",
+          filename: "passwords.jpg",
+          contentType: "image/jpeg",
+          size: 1000,
+        },
+      ],
+    });
+    assert.equal(parsed.success, false);
+  });
+});
+
+describe("email template builder", () => {
+  const sampleManifest: ReportManifest = {
+    reportId: "12345678-1234-1234-1234-1234567890ab",
+    submittedAt: "2026-12-30T18:00:00.000Z",
+    client: "Acme <Test> Corp",
+    address: "10 High Street\nLondon",
+    propertyType: "HMO",
+    overallRiskRating: "Critical",
+    layout: "4 floors",
+    present: "Smoke detectors",
+    notPresentOrNeedsFixing: "Missing signage",
+    notes: "Urgent review",
+    recipientEmail: "ops@example.com",
+    totalImages: 2,
+    totalSizeBytes: 800_000,
+    deliveryMode: "attachments",
+    images: [
+      {
+        id: "1",
+        key: "assessments/2026-12-30/a.jpg",
+        url: "https://pub-demo.r2.dev/assessments/2026-12-30/a.jpg",
+        filename: "lobby.jpg",
+        contentType: "image/jpeg",
+        size: 400_000,
+      },
+      {
+        id: "2",
+        key: "assessments/2026-12-30/b.jpg",
+        url: "https://pub-demo.r2.dev/assessments/2026-12-30/b.jpg",
+        filename: "stairwell.jpg",
+        contentType: "image/jpeg",
+        size: 400_000,
+      },
+    ],
+  };
+
+  it("escapes user input and includes gallery link in HTML output", () => {
+    const html = buildReportEmailHtml({
+      manifest: sampleManifest,
+      galleryUrl: "https://app.example.com/gallery/12345678-1234-1234-1234-1234567890ab",
+      attachedCount: 2,
+    });
+    assert.ok(html.includes("Acme &lt;Test&gt; Corp"));
+    assert.ok(!html.includes("Acme <Test> Corp"));
+    assert.ok(html.includes("View Full Photo Gallery"));
+    assert.ok(html.includes("2 of 2 images attached directly"));
+  });
+
+  it("switches copy cleanly for unlimited gallery mode (>15MB)", () => {
+    const html = buildReportEmailHtml({
+      manifest: {
+        ...sampleManifest,
+        totalSizeBytes: 42 * 1024 * 1024,
+        deliveryMode: "gallery",
+      },
+      galleryUrl: "https://app.example.com/gallery/12345678-1234-1234-1234-1234567890ab",
+      attachedCount: 0,
+    });
+    assert.ok(html.includes("exceeds the email attachment limit"));
+    const text = buildReportEmailText({
+      manifest: sampleManifest,
+      galleryUrl: "https://app.example.com/gallery/12345678-1234-1234-1234-1234567890ab",
+    });
+    assert.ok(text.includes("Full Photo Gallery:"));
+  });
+});
