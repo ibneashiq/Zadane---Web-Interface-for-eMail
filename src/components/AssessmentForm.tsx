@@ -249,7 +249,7 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
   if (submittedReport) {
     return (
       <section
-        className="rounded-2xl border border-[#32323c] bg-[#18181d] p-6 shadow-2xl shadow-black/40 sm:p-8"
+        className="rounded-2xl border border-[#32323c] bg-[#18181d] p-4 shadow-2xl shadow-black/40 min-[420px]:p-5 sm:p-8"
         aria-labelledby="submission-success-heading"
       >
         <div className="flex flex-col items-center text-center">
@@ -334,12 +334,12 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
 
   return (
     <section
-      className="rounded-2xl border border-[#32323c] bg-[#18181d] p-5 shadow-2xl shadow-black/40 sm:p-8"
+      className="rounded-2xl border border-[#32323c] bg-[#18181d] p-4 shadow-2xl shadow-black/40 min-[420px]:p-5 sm:p-8"
       aria-labelledby="project-info-heading"
     >
       <h2
         id="project-info-heading"
-        className="mb-6 text-xl font-semibold tracking-tight text-white"
+        className="mb-5 text-lg font-semibold tracking-tight text-white sm:mb-6 sm:text-xl"
       >
         Project Information
       </h2>
@@ -504,7 +504,7 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
           >
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
-              <p className="leading-relaxed">{submitError}</p>
+              <p className="min-w-0 break-words leading-relaxed">{submitError}</p>
             </div>
             {uploadStats.failed > 0 && uploadStats.active === 0 ? (
               <div className="flex flex-wrap gap-2 pl-6">

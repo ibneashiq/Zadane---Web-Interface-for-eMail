@@ -61,6 +61,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100%;
+  overflow-x: clip;
+  scroll-padding-block: 5rem;
 }
 
 /* Prevent iOS auto-zoom on form focus while respecting larger containers */
@@ -68,6 +70,23 @@ input,
 textarea,
 select {
   font-size: max(1rem, 1em);
+}
+
+/* Crisp mobile tap response with no 300ms double-tap delay */
+button,
+a,
+select,
+input,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Extra-comfortable touch targets on touchscreens (phones/tablets) */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select {
+    min-height: 52px;
+  }
 }
 
 /* Accessible visually hidden utility (kept in accessibility tree) */

@@ -648,11 +648,11 @@ export function ImageUploader({
       </div>
 
       {/* Footer helper row + mobile camera button */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-zinc-400">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs leading-relaxed text-zinc-400">
           Select multiple photos (JPEG, PNG, WebP, GIF · max 50 MB raw per photo)
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 sm:shrink-0">
           <input
             ref={cameraInputRef}
             type="file"
@@ -666,7 +666,7 @@ export function ImageUploader({
             type="button"
             disabled={disabled}
             onClick={() => cameraInputRef.current?.click()}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#3c3c48] bg-[#2a2a32] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-[#525263] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#3c3c48] bg-[#2a2a32] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-[#525263] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:min-h-[36px] sm:w-auto sm:px-3 sm:py-1.5"
           >
             <Camera className="h-3.5 w-3.5" aria-hidden="true" />
             Take photo
@@ -688,13 +688,13 @@ export function ImageUploader({
                     : "border-blue-500/40 bg-blue-950/30 text-blue-200"
               }`}
             >
-              <div className="flex items-start gap-2">
+              <div className="flex min-w-0 items-start gap-2">
                 {notice.tone === "error" ? (
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 ) : (
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 )}
-                <span>{notice.message}</span>
+                <span className="min-w-0 break-words">{notice.message}</span>
               </div>
               <button
                 type="button"
@@ -799,7 +799,7 @@ export function ImageUploader({
             strategy={rectSortingStrategy}
           >
             <div
-              className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+              className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3"
               aria-label="Uploaded photo previews"
             >
               {visibleItems.map((item, index) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -20,6 +20,7 @@ const GALLERY_PAGE_SIZE = 36;
 export function GalleryClient({ images }: GalleryClientProps) {
   const [visibleCount, setVisibleCount] = useState(GALLERY_PAGE_SIZE);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
   const visibleImages = images.slice(0, visibleCount);
   const remaining = images.length - visibleImages.length;
@@ -47,11 +48,28 @@ export function GalleryClient({ images }: GalleryClientProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeIndex, closeLightbox, showNext, showPrev]);
 
+  const handleTouchStart = useCallback((event: TouchEvent<HTMLDivElement>) => {
+    touchStartXRef.current = event.changedTouches[0]?.clientX ?? null;
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (event: TouchEvent<HTMLDivElement>) => {
+      if (images.length <= 1 || touchStartXRef.current === null) return;
+      const endX = event.changedTouches[0]?.clientX ?? touchStartXRef.current;
+      const deltaX = endX - touchStartXRef.current;
+      touchStartXRef.current = null;
+      if (Math.abs(deltaX) < 50) return;
+      if (deltaX < 0) showNext();
+      else showPrev();
+    },
+    [images.length, showNext, showPrev],
+  );
+
   const activeImage = activeIndex !== null ? images[activeIndex] : null;
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 min-[440px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
         {visibleImages.map((img, index) => (
           <figure
             key={img.id || img.key}
@@ -90,7 +108,7 @@ export function GalleryClient({ images }: GalleryClientProps) {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Open or download ${img.filename}`}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#32323c] bg-[#2a2a32] text-zinc-200 transition-colors hover:border-[#525263] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#32323c] bg-[#2a2a32] text-zinc-200 transition-colors hover:border-[#525263] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:h-8 sm:w-8"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
@@ -125,7 +143,7 @@ export function GalleryClient({ images }: GalleryClientProps) {
           role="dialog"
           aria-modal="true"
           aria-label={`Photo ${activeIndex + 1} of ${images.length}`}
-          className="fixed inset-0 z-50 flex flex-col bg-black/95 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex flex-col bg-black/95 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] backdrop-blur-sm sm:p-5"
           onClick={closeLightbox}
         >
           <div
@@ -145,16 +163,16 @@ export function GalleryClient({ images }: GalleryClientProps) {
                 href={activeImage.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800 sm:h-9"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                Full size
+                <span className="hidden min-[380px]:inline">Full size</span>
               </a>
               <button
                 type="button"
                 onClick={closeLightbox}
                 aria-label="Close photo viewer"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -164,6 +182,8 @@ export function GalleryClient({ images }: GalleryClientProps) {
           <div
             className="relative flex flex-1 items-center justify-center overflow-hidden"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
           >
             {images.length > 1 ? (
               <button
