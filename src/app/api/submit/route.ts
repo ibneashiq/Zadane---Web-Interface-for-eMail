@@ -7,6 +7,7 @@ import {
   getMissingStorageEnvVars,
   isAllowedPublicImageUrl,
   isStorageConfigured,
+  recordSavedClient,
   saveReportManifest,
 } from "@/lib/storage";
 import {
@@ -125,7 +126,6 @@ export async function POST(request: Request) {
     client: data.client,
     address: data.address,
     propertyType: data.propertyType,
-    overallRiskRating: data.overallRiskRating,
     layout: data.layout,
     present: data.present,
     notPresentOrNeedsFixing: data.notPresentOrNeedsFixing,
@@ -190,6 +190,15 @@ export async function POST(request: Request) {
       galleryUrl,
       attachments,
     });
+
+    // Save client name into shared contacts book (best-effort; never blocks report success)
+    if (isStorageConfigured()) {
+      try {
+        await recordSavedClient(data.client);
+      } catch (error) {
+        console.warn("[api/submit] Could not update saved clients list:", error);
+      }
+    }
 
     const responsePayload: SubmitReportResponse = {
       ok: true,

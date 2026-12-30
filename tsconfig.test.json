@@ -10,6 +10,7 @@
   },
   "include": [
     "src/lib/__tests__/*.ts",
+    "src/lib/clients.ts",
     "src/lib/format.ts",
     "src/lib/schema.ts",
     "src/lib/email.ts",

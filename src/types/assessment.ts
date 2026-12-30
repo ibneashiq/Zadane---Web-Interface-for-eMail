@@ -55,7 +55,6 @@ export interface AssessmentFormFields {
   client: string;
   address: string;
   propertyType: string;
-  overallRiskRating: string;
   layout: string;
   present: string;
   notPresentOrNeedsFixing: string;

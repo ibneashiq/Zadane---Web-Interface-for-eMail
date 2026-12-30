@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useForm, type FieldErrors } from "react-hook-form";
+import { Controller, useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertTriangle,
@@ -16,14 +16,21 @@ import {
   assessmentFormSchema,
   type AssessmentFormValues,
   PROPERTY_TYPES,
-  RISK_RATINGS,
 } from "@/lib/schema";
+import {
+  mergeClientLists,
+  readLocalClients,
+  removeClientName,
+  upsertClientName,
+  writeLocalClients,
+} from "@/lib/clients";
 import { formatBytes } from "@/lib/format";
 import type {
   LocalImageItem,
   SubmitReportResponse,
   UploadedImageRecord,
 } from "@/types/assessment";
+import { ClientAutocomplete } from "./ClientAutocomplete";
 import { SelectField, TextareaField, TextInputField } from "./FormField";
 import { ImageUploader } from "./ImageUploader";
 
@@ -35,7 +42,6 @@ const DEFAULT_VALUES: AssessmentFormValues = {
   client: "",
   address: "",
   propertyType: "",
-  overallRiskRating: "",
   layout: "",
   present: "",
   notPresentOrNeedsFixing: "",
@@ -47,7 +53,6 @@ const FIELD_ORDER: (keyof AssessmentFormValues)[] = [
   "client",
   "address",
   "propertyType",
-  "overallRiskRating",
   "layout",
   "present",
   "notPresentOrNeedsFixing",
@@ -57,6 +62,7 @@ const FIELD_ORDER: (keyof AssessmentFormValues)[] = [
 
 export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
   const [images, setImages] = useState<LocalImageItem[]>([]);
+  const [savedClients, setSavedClients] = useState<string[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedReport, setSubmittedReport] = useState<SubmitReportResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,6 +71,7 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
   const announceTimerRef = useRef<number | null>(null);
 
   const {
+    control,
     register,
     handleSubmit,
     watch,
@@ -75,6 +82,52 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
     defaultValues: DEFAULT_VALUES,
     mode: "onTouched",
   });
+
+  // Load saved client names immediately from localStorage, then merge shared cloud contacts
+  useEffect(() => {
+    const local = readLocalClients();
+    if (local.length > 0) {
+      setSavedClients(local);
+    }
+
+    let cancelled = false;
+    fetch("/api/clients", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { clients?: unknown } | null) => {
+        if (cancelled || !data || !Array.isArray(data.clients)) return;
+        const remote = data.clients.filter(
+          (item): item is string => typeof item === "string",
+        );
+        if (remote.length === 0) return;
+        setSavedClients((prev) => {
+          const merged = mergeClientLists(prev, remote);
+          writeLocalClients(merged);
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Offline or unconfigured storage: continue smoothly with localStorage contacts
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRemoveClient = useCallback((name: string) => {
+    setSavedClients((prev) => {
+      const next = removeClientName(prev, name);
+      writeLocalClients(next);
+      return next;
+    });
+    fetch("/api/clients", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).catch(() => {
+      // Local removal already applied
+    });
+  }, []);
 
   const layoutValue = watch("layout") ?? "";
   const presentValue = watch("present") ?? "";
@@ -178,6 +231,11 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
         }
 
         const success = data as SubmitReportResponse;
+        setSavedClients((prev) => {
+          const next = upsertClientName(prev, values.client);
+          writeLocalClients(next);
+          return next;
+        });
         setSubmittedReport(success);
         announce("Fire Risk Assessment report submitted and emailed successfully.");
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -365,17 +423,26 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
           />
         </div>
 
-        <TextInputField
-          id="client"
-          label="Client"
-          required
-          maxLength={150}
-          placeholder="Enter client name"
-          autoComplete="organization"
-          enterKeyHint="next"
-          disabled={isSubmitting}
-          error={errors.client?.message}
-          {...register("client")}
+        <Controller
+          name="client"
+          control={control}
+          render={({ field }) => (
+            <ClientAutocomplete
+              id="client"
+              label="Client"
+              required
+              maxLength={150}
+              placeholder="Enter client name"
+              disabled={isSubmitting}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              inputRef={field.ref}
+              savedClients={savedClients}
+              onRemoveClient={handleRemoveClient}
+              error={errors.client?.message}
+            />
+          )}
         />
 
         <TextareaField
@@ -392,29 +459,16 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
           {...register("address")}
         />
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <SelectField
-            id="propertyType"
-            label="Property Type"
-            required
-            placeholder="Select property type"
-            options={PROPERTY_TYPES}
-            disabled={isSubmitting}
-            error={errors.propertyType?.message}
-            {...register("propertyType")}
-          />
-
-          <SelectField
-            id="overallRiskRating"
-            label="Overall Risk Rating"
-            optionalTag
-            placeholder="Select risk rating"
-            options={RISK_RATINGS}
-            disabled={isSubmitting}
-            error={errors.overallRiskRating?.message}
-            {...register("overallRiskRating")}
-          />
-        </div>
+        <SelectField
+          id="propertyType"
+          label="Property Type"
+          required
+          placeholder="Select property type"
+          options={PROPERTY_TYPES}
+          disabled={isSubmitting}
+          error={errors.propertyType?.message}
+          {...register("propertyType")}
+        />
 
         <TextareaField
           id="layout"

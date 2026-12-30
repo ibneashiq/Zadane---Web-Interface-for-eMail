@@ -6,6 +6,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "node:crypto";
 import { getMimeExtension } from "./format";
+import { mergeClientLists, removeClientName, upsertClientName } from "./clients";
 import type { ReportManifest } from "@/types/assessment";
 
 export interface StorageConfig {
@@ -202,4 +203,55 @@ export async function loadReportManifest(reportId: string): Promise<ReportManife
   } catch {
     return null;
   }
+}
+
+const CLIENTS_INDEX_KEY = "contacts/clients.json";
+
+export async function loadSavedClients(): Promise<string[]> {
+  if (!isStorageConfigured()) return [];
+
+  try {
+    const buffer = await fetchObjectBuffer(CLIENTS_INDEX_KEY);
+    if (!buffer) return [];
+    const parsed = JSON.parse(buffer.toString("utf-8")) as { clients?: unknown };
+    if (!parsed || !Array.isArray(parsed.clients)) return [];
+    return mergeClientLists(
+      parsed.clients.filter((item): item is string => typeof item === "string"),
+      [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function writeSavedClients(clients: string[]): Promise<string[]> {
+  const config = getStorageConfig();
+  const client = getS3Client(config);
+  const cleaned = mergeClientLists(clients, []);
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: CLIENTS_INDEX_KEY,
+      ContentType: "application/json; charset=utf-8",
+      Body: JSON.stringify({ clients: cleaned, updatedAt: new Date().toISOString() }, null, 2),
+      CacheControl: "no-store",
+    }),
+  );
+
+  return cleaned;
+}
+
+export async function recordSavedClient(name: string): Promise<string[]> {
+  if (!isStorageConfigured()) return [];
+  const existing = await loadSavedClients();
+  const next = upsertClientName(existing, name);
+  return writeSavedClients(next);
+}
+
+export async function deleteSavedClient(name: string): Promise<string[]> {
+  if (!isStorageConfigured()) return [];
+  const existing = await loadSavedClients();
+  const next = removeClientName(existing, name);
+  return writeSavedClients(next);
 }

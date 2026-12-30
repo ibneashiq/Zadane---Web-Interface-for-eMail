@@ -39,21 +39,6 @@ export function resolveRecipients(overrideEmail?: string): string[] {
   return fromEnv;
 }
 
-function getRiskBadgeColors(rating: string): { bg: string; text: string; border: string } {
-  switch (rating.toLowerCase()) {
-    case "critical":
-      return { bg: "#3b1219", text: "#fca5a5", border: "#7f1d1d" };
-    case "high":
-      return { bg: "#3b1f10", text: "#fdba74", border: "#7c2d12" };
-    case "medium":
-      return { bg: "#3a2d0d", text: "#fde047", border: "#854d0e" };
-    case "low":
-      return { bg: "#0f2e22", text: "#86efac", border: "#166534" };
-    default:
-      return { bg: "#27272f", text: "#d4d4d8", border: "#3f3f46" };
-  }
-}
-
 function formatMultilineHtml(text: string): string {
   const cleaned = text.trim();
   if (!cleaned) return `<span style="color:#71717a;">None provided</span>`;
@@ -124,7 +109,6 @@ export function buildReportEmailHtml(params: {
   attachedCount: number;
 }): string {
   const { manifest, galleryUrl, attachedCount } = params;
-  const riskColors = getRiskBadgeColors(manifest.overallRiskRating);
   const formattedDate = formatReportTimestamp(manifest.submittedAt);
   const totalSize = formatBytes(manifest.totalSizeBytes);
 
@@ -149,10 +133,6 @@ export function buildReportEmailHtml(params: {
         </table>
       `
       : "";
-
-  const riskBadge = manifest.overallRiskRating
-    ? `<span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background-color:${riskColors.bg};color:${riskColors.text};border:1px solid ${riskColors.border};">${escapeHtml(manifest.overallRiskRating)}</span>`
-    : `<span style="color:#9ca3af;">Not specified</span>`;
 
   const row = (label: string, valueHtml: string) => `
     <tr>
@@ -199,7 +179,6 @@ export function buildReportEmailHtml(params: {
                 ${row("Client", escapeHtml(manifest.client))}
                 ${row("Address", formatMultilineHtml(manifest.address))}
                 ${row("Property Type", escapeHtml(manifest.propertyType))}
-                ${row("Overall Risk Rating", riskBadge)}
                 ${row("Layout", formatMultilineHtml(manifest.layout))}
                 ${row("Present", formatMultilineHtml(manifest.present))}
                 ${row("Not Present / Needs Fixing", formatMultilineHtml(manifest.notPresentOrNeedsFixing))}
@@ -249,7 +228,6 @@ export function buildReportEmailText(params: {
     `Client: ${manifest.client}`,
     `Address: ${manifest.address}`,
     `Property Type: ${manifest.propertyType}`,
-    `Overall Risk Rating: ${manifest.overallRiskRating || "Not specified"}`,
     "",
     "Layout:",
     manifest.layout,
@@ -303,10 +281,7 @@ export async function sendAssessmentEmail(params: {
   }
 
   const resend = new Resend(process.env.RESEND_API_KEY!.trim());
-  const riskSuffix = params.manifest.overallRiskRating
-    ? ` [${params.manifest.overallRiskRating}]`
-    : "";
-  const subject = `Fire Risk Assessment: ${params.manifest.client}${riskSuffix} (${params.manifest.totalImages} photo${params.manifest.totalImages === 1 ? "" : "s"})`;
+  const subject = `Fire Risk Assessment: ${params.manifest.client} (${params.manifest.totalImages} photo${params.manifest.totalImages === 1 ? "" : "s"})`;
 
   const html = buildReportEmailHtml({
     manifest: params.manifest,

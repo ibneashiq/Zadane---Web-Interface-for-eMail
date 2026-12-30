@@ -4,7 +4,7 @@ A lightweight, mobile-first, dark-mode **Fire Risk Assessment** web form built w
 
 ## Key Features
 
-- **Dark-Mode Mobile-First Form** — Single-column card UI (`#0F0F12` canvas, `#18181D` card, `#2A2A32` inputs) with `React Hook Form` + `Zod` shared client/server validation, accessible error announcements, and extensible `Property Type` / `Overall Risk Rating` dropdowns.
+- **Dark-Mode Mobile-First Form** — Single-column card UI (`#0F0F12` canvas, `#18181D` card, `#2A2A32` inputs) with `React Hook Form` + `Zod` shared client/server validation, accessible error announcements, the `Property Type` dropdown (`Residential/HMO`, `Commercial`, `Industrial`, `Other`), and a **Client Contacts Book** autocomplete (remembers saved client names locally and syncs across devices via R2/S3).
 - **Truly Unlimited Image Uploads** — No artificial photo count cap. Supports drag-and-drop, mobile multi-select, and direct camera capture (`capture="environment"`).
 - **Non-Blocking Upload Pipeline**:
   - Client-side Web Worker compression (`browser-image-compression`: max `1920px`, `0.8` quality, EXIF orientation normalized).

@@ -8,7 +8,13 @@ import {
   safeUrl,
   sanitizeFilename,
 } from "../format";
-import { assessmentSubmissionSchema } from "../schema";
+import { assessmentSubmissionSchema, PROPERTY_TYPES } from "../schema";
+import {
+  filterClientSuggestions,
+  mergeClientLists,
+  removeClientName,
+  upsertClientName,
+} from "../clients";
 import { buildReportEmailHtml, buildReportEmailText } from "../email";
 import type { ReportManifest } from "@/types/assessment";
 
@@ -55,14 +61,19 @@ describe("assessmentSubmissionSchema", () => {
   const baseFields = {
     client: "Acme Property Management",
     address: "10 High Street, London SW1A 1AA",
-    propertyType: "Commercial",
-    overallRiskRating: "High",
-    layout: "Three-storey office building with two stairwells.",
+    propertyType: "Residential/HMO",
+    layout: "Three-storey building with two stairwells.",
     present: "Fire alarms, extinguishers on each floor, emergency lighting.",
     notPresentOrNeedsFixing: "Rear fire door closer is loose and needs replacement.",
     notes: "Follow-up visit requested in 14 days.",
     recipientEmail: "inspector@example.com",
   };
+
+  it("uses combined Residential/HMO property type option", () => {
+    assert.ok((PROPERTY_TYPES as readonly string[]).includes("Residential/HMO"));
+    assert.ok(!(PROPERTY_TYPES as readonly string[]).includes("Residential"));
+    assert.ok(!(PROPERTY_TYPES as readonly string[]).includes("HMO"));
+  });
 
   it("accepts 0 images", () => {
     const parsed = assessmentSubmissionSchema.safeParse({
@@ -116,8 +127,7 @@ describe("email template builder", () => {
     submittedAt: "2026-12-30T18:00:00.000Z",
     client: "Acme <Test> Corp",
     address: "10 High Street\nLondon",
-    propertyType: "HMO",
-    overallRiskRating: "Critical",
+    propertyType: "Residential/HMO",
     layout: "4 floors",
     present: "Smoke detectors",
     notPresentOrNeedsFixing: "Missing signage",
@@ -174,5 +184,43 @@ describe("email template builder", () => {
       galleryUrl: "https://app.example.com/gallery/12345678-1234-1234-1234-1234567890ab",
     });
     assert.ok(text.includes("Full Photo Gallery:"));
+  });
+});
+
+describe("client contacts book helpers", () => {
+  it("deduplicates case-insensitively and moves latest entry to top", () => {
+    const updated = upsertClientName(
+      ["Northgate Estates", "Safe Housing Ltd"],
+      "safe housing ltd",
+    );
+    assert.deepEqual(updated, ["safe housing ltd", "Northgate Estates"]);
+  });
+
+  it("ranks prefix matches before substring matches", () => {
+    const results = filterClientSuggestions(
+      ["Not Safe Properties", "Acme Homes", "Safe Housing Ltd", "SafeCare Living"],
+      "Safe",
+    );
+    assert.deepEqual(results, [
+      "Safe Housing Ltd",
+      "SafeCare Living",
+      "Not Safe Properties",
+    ]);
+  });
+
+  it("merges and removes client contacts cleanly", () => {
+    const merged = mergeClientLists(
+      ["Safe Housing Ltd", "Acme Homes"],
+      ["safe housing ltd", "Harbour Lettings"],
+    );
+    assert.deepEqual(merged, [
+      "Safe Housing Ltd",
+      "Acme Homes",
+      "Harbour Lettings",
+    ]);
+    assert.deepEqual(removeClientName(merged, "acme homes"), [
+      "Safe Housing Ltd",
+      "Harbour Lettings",
+    ]);
   });
 });

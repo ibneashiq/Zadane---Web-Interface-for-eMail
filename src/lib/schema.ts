@@ -6,14 +6,11 @@ import { parseRecipientEmails } from "./format";
  * Add, remove, or reorder entries here and both client UI and server validation update automatically.
  */
 export const PROPERTY_TYPES = [
-  "Residential",
+  "Residential/HMO",
   "Commercial",
   "Industrial",
-  "HMO",
   "Other",
 ] as const;
-
-export const RISK_RATINGS = ["Low", "Medium", "High", "Critical"] as const;
 
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/jpeg",
@@ -57,13 +54,6 @@ export const assessmentFormSchema = z.object({
     .refine(
       (value) => (PROPERTY_TYPES as readonly string[]).includes(value),
       "Select a property type.",
-    ),
-  overallRiskRating: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === "" || (RISK_RATINGS as readonly string[]).includes(value),
-      "Select a valid risk rating.",
     ),
   layout: z
     .string()

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Calendar, Images, MapPin, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Calendar, Images, MapPin } from "lucide-react";
 import { loadReportManifest } from "@/lib/storage";
 import { formatBytes, formatReportTimestamp } from "@/lib/format";
 import { GalleryClient } from "@/components/GalleryClient";
@@ -10,21 +10,6 @@ export const dynamic = "force-dynamic";
 
 interface GalleryPageProps {
   params: Promise<{ reportId: string }>;
-}
-
-function riskBadgeClass(rating: string): string {
-  switch (rating.toLowerCase()) {
-    case "critical":
-      return "border-red-500/40 bg-red-950/60 text-red-300";
-    case "high":
-      return "border-orange-500/40 bg-orange-950/60 text-orange-300";
-    case "medium":
-      return "border-amber-500/40 bg-amber-950/60 text-amber-300";
-    case "low":
-      return "border-emerald-500/40 bg-emerald-950/60 text-emerald-300";
-    default:
-      return "border-zinc-700 bg-zinc-800 text-zinc-300";
-  }
 }
 
 export default async function GalleryPage({ params }: GalleryPageProps) {
@@ -61,17 +46,6 @@ export default async function GalleryPage({ params }: GalleryPageProps) {
               <span className="min-w-0">{manifest.address}</span>
             </p>
           </div>
-
-          {manifest.overallRiskRating ? (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${riskBadgeClass(
-                manifest.overallRiskRating,
-              )}`}
-            >
-              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-              {manifest.overallRiskRating} Risk
-            </span>
-          ) : null}
         </div>
 
         <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t border-[#2a2a32] pt-4 text-xs text-zinc-400">
