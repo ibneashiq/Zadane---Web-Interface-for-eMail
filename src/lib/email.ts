@@ -179,11 +179,40 @@ export function buildReportEmailHtml(params: {
                 ${row("Client", escapeHtml(manifest.client))}
                 ${row("Address", formatMultilineHtml(manifest.address))}
                 ${row("Property Type", escapeHtml(manifest.propertyType))}
+                ${row(
+                  "Roof Type",
+                  manifest.roofTypeDetails?.trim()
+                    ? `${escapeHtml(manifest.roofType)}<div style="margin-top:4px;font-size:13px;color:#d4d4d8;">${formatMultilineHtml(manifest.roofTypeDetails)}</div>`
+                    : escapeHtml(manifest.roofType || "Not specified"),
+                )}
                 ${row("Layout", formatMultilineHtml(manifest.layout))}
                 ${row("Present", formatMultilineHtml(manifest.present))}
                 ${row("Not Present / Needs Fixing", formatMultilineHtml(manifest.notPresentOrNeedsFixing))}
                 ${row("Notes", formatMultilineHtml(manifest.notes))}
                 ${row("Images", `${manifest.totalImages} photo${manifest.totalImages === 1 ? "" : "s"} (${escapeHtml(totalSize)})`)}
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:16px 24px 8px;">
+              <h2 style="margin:0 0 12px;font-size:16px;font-weight:600;color:#ffffff;">Final Fire Exit Points</h2>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #2a2a32;border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden;">
+                ${row("Number of Final Fire Exits", escapeHtml(manifest.finalFireExitCount || "Not specified"))}
+                ${row("Comments", formatMultilineHtml(manifest.finalFireExitComments || ""))}
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:16px 24px 8px;">
+              <h2 style="margin:0 0 12px;font-size:16px;font-weight:600;color:#ffffff;">Number of Staircases</h2>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #2a2a32;border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden;">
+                ${row("Total Staircases", escapeHtml(manifest.totalStaircases || "Not specified"))}
+                ${row("Internal Staircases", escapeHtml(manifest.internalStaircases || "Not specified"))}
+                ${row("External Staircases", escapeHtml(manifest.externalStaircases || "Not specified"))}
+                ${row("Protection Status", escapeHtml(manifest.staircaseProtection || "Not applicable"))}
+                ${row("Comments & Observations", formatMultilineHtml(manifest.staircaseComments || ""))}
               </table>
             </td>
           </tr>
@@ -228,9 +257,21 @@ export function buildReportEmailText(params: {
     `Client: ${manifest.client}`,
     `Address: ${manifest.address}`,
     `Property Type: ${manifest.propertyType}`,
+    `Roof Type: ${manifest.roofType}${manifest.roofTypeDetails?.trim() ? ` — ${manifest.roofTypeDetails.trim()}` : ""}`,
     "",
     "Layout:",
     manifest.layout,
+    "",
+    "Final Fire Exit Points:",
+    `  Number of Final Fire Exits: ${manifest.finalFireExitCount}`,
+    `  Comments: ${manifest.finalFireExitComments || "None provided"}`,
+    "",
+    "Number of Staircases:",
+    `  Total Staircases: ${manifest.totalStaircases}`,
+    `  Internal Staircases: ${manifest.internalStaircases}`,
+    `  External Staircases: ${manifest.externalStaircases}`,
+    `  Protection Status: ${manifest.staircaseProtection || "Not applicable"}`,
+    `  Comments & Observations: ${manifest.staircaseComments || "None provided"}`,
     "",
     "Present:",
     manifest.present,

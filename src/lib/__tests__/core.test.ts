@@ -8,7 +8,7 @@ import {
   safeUrl,
   sanitizeFilename,
 } from "../format";
-import { assessmentSubmissionSchema, PROPERTY_TYPES } from "../schema";
+import { assessmentSubmissionSchema, PROPERTY_TYPES, ROOF_TYPES } from "../schema";
 import {
   filterClientSuggestions,
   mergeClientLists,
@@ -62,7 +62,16 @@ describe("assessmentSubmissionSchema", () => {
     client: "Acme Property Management",
     address: "10 High Street, London SW1A 1AA",
     propertyType: "Residential/HMO",
+    roofType: "Flat roof",
+    roofTypeDetails: "",
     layout: "Three-storey building with two stairwells.",
+    finalFireExitCount: "2",
+    finalFireExitComments: "Rear exit push bar stiff.",
+    totalStaircases: "2",
+    internalStaircases: "1",
+    externalStaircases: "1",
+    staircaseProtection: "Protected",
+    staircaseComments: "Fire doors self-closing properly.",
     present: "Fire alarms, extinguishers on each floor, emergency lighting.",
     notPresentOrNeedsFixing: "Rear fire door closer is loose and needs replacement.",
     notes: "Follow-up visit requested in 14 days.",
@@ -73,6 +82,66 @@ describe("assessmentSubmissionSchema", () => {
     assert.ok((PROPERTY_TYPES as readonly string[]).includes("Residential/HMO"));
     assert.ok(!(PROPERTY_TYPES as readonly string[]).includes("Residential"));
     assert.ok(!(PROPERTY_TYPES as readonly string[]).includes("HMO"));
+  });
+
+  it("includes all required roof type options and requires details for Mixed/Other", () => {
+    assert.deepEqual([...ROOF_TYPES], [
+      "Flat roof",
+      "Pitched roof",
+      "Mono-pitched roof",
+      "Sawtooth roof",
+      "Curved/barrel-vaulted roof",
+      "Mixed/combination roof",
+      "Other",
+      "Unknown/not accessible",
+    ]);
+
+    const missingMixed = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      roofType: "Mixed/combination roof",
+      roofTypeDetails: "",
+      images: [],
+    });
+    assert.equal(missingMixed.success, false);
+
+    const validOther = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      roofType: "Other",
+      roofTypeDetails: "Mansard slate roof",
+      images: [],
+    });
+    assert.equal(validOther.success, true);
+  });
+
+  it("validates staircase totals match internal + external and requires protection when > 0", () => {
+    const mismatch = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      totalStaircases: "3",
+      internalStaircases: "1",
+      externalStaircases: "1",
+      images: [],
+    });
+    assert.equal(mismatch.success, false);
+
+    const missingProtection = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      totalStaircases: "1",
+      internalStaircases: "1",
+      externalStaircases: "0",
+      staircaseProtection: "",
+      images: [],
+    });
+    assert.equal(missingProtection.success, false);
+
+    const zeroStaircases = assessmentSubmissionSchema.safeParse({
+      ...baseFields,
+      totalStaircases: "0",
+      internalStaircases: "0",
+      externalStaircases: "0",
+      staircaseProtection: "",
+      images: [],
+    });
+    assert.equal(zeroStaircases.success, true);
   });
 
   it("accepts 0 images", () => {
@@ -128,7 +197,16 @@ describe("email template builder", () => {
     client: "Acme <Test> Corp",
     address: "10 High Street\nLondon",
     propertyType: "Residential/HMO",
+    roofType: "Mixed/combination roof",
+    roofTypeDetails: "Pitched slate & flat felt rear extension",
     layout: "4 floors",
+    finalFireExitCount: "2",
+    finalFireExitComments: "Rear exit signage faded.",
+    totalStaircases: "2",
+    internalStaircases: "1",
+    externalStaircases: "1",
+    staircaseProtection: "Mixed (protected and unprotected)",
+    staircaseComments: "External stair handrail slightly loose.",
     present: "Smoke detectors",
     notPresentOrNeedsFixing: "Missing signage",
     notes: "Urgent review",
@@ -166,6 +244,9 @@ describe("email template builder", () => {
     assert.ok(!html.includes("Acme <Test> Corp"));
     assert.ok(html.includes("View Full Photo Gallery"));
     assert.ok(html.includes("2 of 2 images attached directly"));
+    assert.ok(html.includes("Final Fire Exit Points"));
+    assert.ok(html.includes("Number of Staircases"));
+    assert.ok(html.includes("Pitched slate &amp; flat felt rear extension"));
   });
 
   it("switches copy cleanly for unlimited gallery mode (>15MB)", () => {

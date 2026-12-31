@@ -55,7 +55,16 @@ export interface AssessmentFormFields {
   client: string;
   address: string;
   propertyType: string;
+  roofType: string;
+  roofTypeDetails: string;
   layout: string;
+  finalFireExitCount: string;
+  finalFireExitComments: string;
+  totalStaircases: string;
+  internalStaircases: string;
+  externalStaircases: string;
+  staircaseProtection: string;
+  staircaseComments: string;
   present: string;
   notPresentOrNeedsFixing: string;
   notes: string;

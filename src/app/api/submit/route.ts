@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import pLimit from "p-limit";
-import { assessmentSubmissionSchema } from "@/lib/schema";
+import { assessmentSubmissionSchema, roofTypeNeedsDetails } from "@/lib/schema";
 import {
   fetchObjectBuffer,
   getMissingStorageEnvVars,
@@ -120,13 +120,28 @@ export async function POST(request: Request) {
   const shouldAttach = data.images.length > 0 && totalSizeBytes <= attachmentLimitBytes;
   const deliveryMode: "attachments" | "gallery" = shouldAttach ? "attachments" : "gallery";
 
+  const roofDetails = roofTypeNeedsDetails(data.roofType) ? data.roofTypeDetails : "";
+  const staircaseProtection =
+    Number.parseInt(data.totalStaircases, 10) === 0 && !data.staircaseProtection
+      ? "Not applicable"
+      : data.staircaseProtection;
+
   const manifest: ReportManifest = {
     reportId,
     submittedAt,
     client: data.client,
     address: data.address,
     propertyType: data.propertyType,
+    roofType: data.roofType,
+    roofTypeDetails: roofDetails,
     layout: data.layout,
+    finalFireExitCount: data.finalFireExitCount,
+    finalFireExitComments: data.finalFireExitComments,
+    totalStaircases: data.totalStaircases,
+    internalStaircases: data.internalStaircases,
+    externalStaircases: data.externalStaircases,
+    staircaseProtection,
+    staircaseComments: data.staircaseComments,
     present: data.present,
     notPresentOrNeedsFixing: data.notPresentOrNeedsFixing,
     notes: data.notes,
