@@ -602,7 +602,7 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
 
           <TextareaField
             id="finalFireExitComments"
-            label="Comments (unsatisfactory responses)"
+            label="Comments"
             optionalTag
             rows={3}
             maxLength={2000}
