@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   DoorOpen,
   ExternalLink,
+  FolderClock,
   Loader2,
   Mail,
   RotateCcw,
@@ -24,21 +25,17 @@ import {
   STAIRCASE_PROTECTION_OPTIONS,
 } from "@/lib/schema";
 import {
-  mergeClientLists,
   readLocalClients,
   removeClientName,
   upsertClientName,
   writeLocalClients,
 } from "@/lib/clients";
-import { formatBytes } from "@/lib/format";
 import type {
-  LocalImageItem,
+  AssessmentSubmissionPayload,
   SubmitReportResponse,
-  UploadedImageRecord,
 } from "@/types/assessment";
 import { ClientAutocomplete } from "./ClientAutocomplete";
 import { SelectField, TextareaField, TextInputField } from "./FormField";
-import { ImageUploader } from "./ImageUploader";
 
 interface AssessmentFormProps {
   showRecipientField: boolean;
@@ -85,7 +82,6 @@ const FIELD_ORDER: (keyof AssessmentFormValues)[] = [
 ];
 
 export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
-  const [images, setImages] = useState<LocalImageItem[]>([]);
   const [savedClients, setSavedClients] = useState<string[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedReport, setSubmittedReport] = useState<SubmitReportResponse | null>(null);
@@ -109,35 +105,12 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
     mode: "onTouched",
   });
 
-  // Load saved client names immediately from localStorage, then merge shared cloud contacts
+  // Load saved client names from local browser contacts book
   useEffect(() => {
     const local = readLocalClients();
     if (local.length > 0) {
       setSavedClients(local);
     }
-
-    let cancelled = false;
-    fetch("/api/clients", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { clients?: unknown } | null) => {
-        if (cancelled || !data || !Array.isArray(data.clients)) return;
-        const remote = data.clients.filter(
-          (item): item is string => typeof item === "string",
-        );
-        if (remote.length === 0) return;
-        setSavedClients((prev) => {
-          const merged = mergeClientLists(prev, remote);
-          writeLocalClients(merged);
-          return merged;
-        });
-      })
-      .catch(() => {
-        // Offline or unconfigured storage: continue smoothly with localStorage contacts
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const handleRemoveClient = useCallback((name: string) => {
@@ -145,13 +118,6 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
       const next = removeClientName(prev, name);
       writeLocalClients(next);
       return next;
-    });
-    fetch("/api/clients", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    }).catch(() => {
-      // Local removal already applied
     });
   }, []);
 
@@ -210,26 +176,9 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
     };
   }, []);
 
-  const uploadStats = useMemo(() => {
-    let active = 0;
-    let uploaded = 0;
-    let failed = 0;
-    for (const img of images) {
-      if (img.status === "uploaded") uploaded += 1;
-      else if (img.status === "error") failed += 1;
-      else active += 1;
-    }
-    return {
-      total: images.length,
-      active,
-      uploaded,
-      failed,
-    };
-  }, [images]);
-
-  // Warn before accidentally closing/refreshing tab with dirty fields or active/unsubmitted uploads
+  // Warn before accidentally closing/refreshing tab with unsaved form input
   useEffect(() => {
-    const hasUnsavedWork = !submittedReport && (isDirty || images.length > 0);
+    const hasUnsavedWork = !submittedReport && isDirty;
     if (!hasUnsavedWork) return;
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -239,37 +188,26 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [isDirty, images.length, submittedReport]);
+  }, [isDirty, submittedReport]);
 
-  const dispatchSubmission = useCallback(
-    async (values: AssessmentFormValues, imageItems: LocalImageItem[]) => {
+  const onValidSubmit = useCallback(
+    async (values: AssessmentFormValues) => {
       setSubmitError(null);
       setIsSubmitting(true);
       announce("Submitting fire risk assessment report...");
 
-      const uploadedRecords: UploadedImageRecord[] = imageItems
-        .filter((item) => item.status === "uploaded" && item.key && item.url)
-        .map((item) => ({
-          id: item.id,
-          key: item.key!,
-          url: item.url!,
-          filename: item.filename,
-          contentType: item.contentType || "image/jpeg",
-          size: item.compressedSize ?? item.originalSize,
-          originalSize: item.originalSize,
-          width: item.width,
-          height: item.height,
-        }));
+      const payload: AssessmentSubmissionPayload = {
+        ...values,
+        // Phase 2 hook: populated once per-client Google Drive integration is added
+        driveFolderUrl: "",
+        website: honeypot,
+      };
 
       try {
         const response = await fetch("/api/submit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...values,
-            images: uploadedRecords,
-            website: honeypot,
-          }),
+          body: JSON.stringify(payload),
         });
 
         const data = (await response.json().catch(() => null)) as
@@ -310,23 +248,6 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
     [announce, honeypot],
   );
 
-  const onValidSubmit = useCallback(
-    async (values: AssessmentFormValues) => {
-      if (uploadStats.active > 0) {
-        setSubmitError("Please wait for all image uploads to finish before submitting.");
-        return;
-      }
-      if (uploadStats.failed > 0) {
-        setSubmitError(
-          `${uploadStats.failed} photo${uploadStats.failed === 1 ? "" : "s"} failed to upload. Retry the failed photo${uploadStats.failed === 1 ? "" : "s"} or remove them before submitting.`,
-        );
-        return;
-      }
-      await dispatchSubmission(values, images);
-    },
-    [dispatchSubmission, images, uploadStats.active, uploadStats.failed],
-  );
-
   const onInvalidSubmit = useCallback(
     (formErrors: FieldErrors<AssessmentFormValues>) => {
       const firstKey = FIELD_ORDER.find((key) => Boolean(formErrors[key]));
@@ -342,19 +263,8 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
     [announce],
   );
 
-  const handleRemoveFailedAndSubmit = useCallback(() => {
-    const kept = images.filter((item) => item.status !== "error");
-    setImages(kept);
-    setSubmitError(null);
-    void handleSubmit(
-      (values) => dispatchSubmission(values, kept),
-      onInvalidSubmit,
-    )();
-  }, [dispatchSubmission, handleSubmit, images, onInvalidSubmit]);
-
   const handleStartNew = useCallback(() => {
     reset(DEFAULT_VALUES);
-    setImages([]);
     setSubmitError(null);
     setSubmittedReport(null);
     setHoneypot("");
@@ -393,39 +303,25 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wider text-zinc-500">
-              Photos Included
+              Delivered To
             </dt>
-            <dd className="mt-1 text-zinc-100">
-              {submittedReport.totalImages} photo
-              {submittedReport.totalImages === 1 ? "" : "s"} (
-              {formatBytes(submittedReport.totalSizeBytes)})
-            </dd>
-          </div>
-          <div className="sm:col-span-2">
-            <dt className="text-xs uppercase tracking-wider text-zinc-500">
-              Email Delivery Mode
-            </dt>
-            <dd className="mt-1 flex items-center gap-2 text-zinc-200">
-              <Mail className="h-4 w-4 text-blue-400" aria-hidden="true" />
-              {submittedReport.totalImages === 0
-                ? "Report details emailed (no photos uploaded)"
-                : submittedReport.deliveryMode === "attachments"
-                  ? `${submittedReport.attachedCount} image${submittedReport.attachedCount === 1 ? "" : "s"} attached directly + cloud links`
-                  : "Unlimited Mode — inline previews linked to full-resolution cloud photos + hosted gallery"}
+            <dd className="mt-1 flex items-center gap-2 break-all text-zinc-100">
+              <Mail className="h-4 w-4 shrink-0 text-blue-400" aria-hidden="true" />
+              <span>{submittedReport.recipients.join(", ")}</span>
             </dd>
           </div>
         </dl>
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          {submittedReport.galleryUrl && submittedReport.totalImages > 0 ? (
+          {submittedReport.driveFolderUrl ? (
             <a
-              href={submittedReport.galleryUrl}
+              href={submittedReport.driveFolderUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#3c3c48] bg-[#2a2a32] px-4 py-3 text-sm font-medium text-white transition-colors hover:border-[#525263] hover:bg-[#32323c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              View Photo Gallery
+              Open Google Drive Folder
             </a>
           ) : null}
           <button
@@ -444,8 +340,6 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
       </section>
     );
   }
-
-  const submitButtonDisabled = isSubmitting || uploadStats.active > 0;
 
   return (
     <section
@@ -827,44 +721,40 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
           />
         ) : null}
 
-        <div className="pt-1">
-          <ImageUploader
-            items={images}
-            onItemsChange={setImages}
-            disabled={isSubmitting}
-            onAnnounce={announce}
-          />
+        {/* Phase 2 placeholder: Google Drive photo uploads */}
+        <div
+          className="flex items-start gap-3 rounded-xl border border-dashed border-[#3c3c48] bg-[#141418] p-4"
+          aria-label="Photos deferred to Phase 2"
+        >
+          <FolderClock className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-zinc-200">
+              Photos &amp; Google Drive Upload
+              <span className="ml-2 rounded-full border border-[#3c3c48] bg-[#1f1f26] px-2 py-0.5 text-[11px] font-normal text-zinc-400">
+                Phase 2
+              </span>
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+              Photo uploads into per-client Google Drive folders will be connected in Phase 2. Submitting this form now sends all assessment details via email.
+            </p>
+          </div>
         </div>
 
         {/* Submission error alert */}
         {submitError ? (
           <div
             role="alert"
-            className="flex flex-col gap-3 rounded-xl border border-red-500/40 bg-red-950/35 p-4 text-sm text-red-200"
+            className="flex items-start gap-2.5 rounded-xl border border-red-500/40 bg-red-950/35 p-4 text-sm text-red-200"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
-              <p className="min-w-0 break-words leading-relaxed">{submitError}</p>
-            </div>
-            {uploadStats.failed > 0 && uploadStats.active === 0 ? (
-              <div className="flex flex-wrap gap-2 pl-6">
-                <button
-                  type="button"
-                  onClick={handleRemoveFailedAndSubmit}
-                  className="inline-flex min-h-[34px] items-center rounded-lg border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                >
-                  Remove failed &amp; submit ({uploadStats.uploaded} photo
-                  {uploadStats.uploaded === 1 ? "" : "s"})
-                </button>
-              </div>
-            ) : null}
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+            <p className="min-w-0 break-words leading-relaxed">{submitError}</p>
           </div>
         ) : null}
 
         <div className="pt-2">
           <button
             type="submit"
-            disabled={submitButtonDisabled}
+            disabled={isSubmitting}
             className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-[15px] font-semibold text-[#0f0f12] transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#18181d]"
           >
             {isSubmitting ? (
@@ -872,18 +762,10 @@ export function AssessmentForm({ showRecipientField }: AssessmentFormProps) {
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 Sending report...
               </>
-            ) : uploadStats.active > 0 ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Uploading {uploadStats.uploaded} of {uploadStats.total} images...
-              </>
             ) : (
               <>
                 <Send className="h-4 w-4" aria-hidden="true" />
                 Submit Report
-                {uploadStats.uploaded > 0
-                  ? ` (${uploadStats.uploaded} photo${uploadStats.uploaded === 1 ? "" : "s"})`
-                  : ""}
               </>
             )}
           </button>

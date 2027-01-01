@@ -18,7 +18,7 @@ export default function HomePage() {
       <AssessmentForm showRecipientField={showRecipientField} />
 
       <footer className="mt-8 px-2 text-center text-xs leading-relaxed text-zinc-500">
-        Photos are automatically compressed in your browser before direct cloud upload.
+        Fire Risk Assessment report form · Phase 1 email submission POC.
       </footer>
     </main>
   );

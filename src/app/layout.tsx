@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Fire Risk Assessment",
   description:
-    "Mobile-first dark-mode Fire Risk Assessment form with unlimited direct-to-cloud photo uploads and automated email reports.",
+    "Mobile-first dark-mode Fire Risk Assessment web form with automated HTML email report delivery.",
   other: {
     "color-scheme": "dark",
   },

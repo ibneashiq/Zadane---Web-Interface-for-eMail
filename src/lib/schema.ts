@@ -39,16 +39,6 @@ export const STAIRCASE_PROTECTION_OPTIONS = [
   "Not applicable",
 ] as const;
 
-export const ALLOWED_IMAGE_MIME_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-] as const;
-
-export const MAX_RAW_FILE_BYTES = 50 * 1024 * 1024; // 50 MB raw input guard
-export const MAX_UPLOADED_FILE_BYTES = 15 * 1024 * 1024; // 15 MB per compressed file
-
 const singleEmailSchema = z.string().email("Enter a valid email address.");
 
 const optionalRecipientEmailSchema = z
@@ -63,6 +53,24 @@ const optionalRecipientEmailSchema = z
     },
     { message: "Enter one or more valid email addresses separated by commas." },
   );
+
+const optionalSafeUrlSchema = z
+  .string()
+  .trim()
+  .max(2000, "URL is too long.")
+  .refine(
+    (value) => {
+      if (!value) return true;
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "Must be a valid http:// or https:// URL." },
+  )
+  .optional();
 
 const nonNegativeCountSchema = (label: string) =>
   z
@@ -191,56 +199,14 @@ export const assessmentFormSchema = assessmentFormBaseSchema.superRefine(
 
 export type AssessmentFormValues = z.infer<typeof assessmentFormBaseSchema>;
 
-export const uploadUrlRequestSchema = z.object({
-  filename: z.string().trim().min(1).max(200),
-  contentType: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .refine(
-      (value) => (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(value),
-      "Only JPEG, PNG, WebP, or GIF images are supported.",
-    ),
-  size: z
-    .number()
-    .int()
-    .positive()
-    .max(
-      MAX_UPLOADED_FILE_BYTES,
-      `Compressed image exceeds the ${Math.round(MAX_UPLOADED_FILE_BYTES / (1024 * 1024))} MB per-file upload limit.`,
-    ),
-});
-
-export const uploadedImageRecordSchema = z.object({
-  id: z.string().trim().min(1).max(100),
-  key: z
-    .string()
-    .trim()
-    .min(1)
-    .max(500)
-    .regex(/^assessments\/\d{4}-\d{2}-\d{2}\/[a-zA-Z0-9._-]+$/, "Invalid image storage key."),
-  url: z.string().url("Invalid image URL.").max(2000),
-  filename: z.string().trim().min(1).max(200),
-  contentType: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .refine(
-      (value) => (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(value),
-      "Unsupported image content type.",
-    ),
-  size: z.number().int().positive().max(MAX_UPLOADED_FILE_BYTES),
-  originalSize: z.number().int().positive().max(MAX_RAW_FILE_BYTES).optional(),
-  width: z.number().int().positive().max(20000).optional(),
-  height: z.number().int().positive().max(20000).optional(),
-});
-
 /**
- * Notice there is NO .max() limit on `images` — unlimited uploads by design.
+ * Submission payload schema used by POST /api/submit.
+ * Includes the optional Phase 2 `driveFolderUrl` hook so Google Drive can plug in later
+ * without changing the form or email template structure.
  */
 export const assessmentSubmissionSchema = assessmentFormBaseSchema
   .extend({
-    images: z.array(uploadedImageRecordSchema),
+    driveFolderUrl: optionalSafeUrlSchema,
     website: z.string().max(0).optional(),
   })
   .superRefine(applyAssessmentRefinements);
